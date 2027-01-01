@@ -107,6 +107,13 @@ export const useHome = (): IUseHome => {
     setView(storageViewItem || 'box');
   }, [storageViewItem, isRefreshed]);
 
+  // The server forgets auto refresh when it restarts, so turn it on again when the page opens.
+  useEffect(() => {
+    if (user?.id && JSON.parse(getLocalStorageItem('refresh'))) {
+      autoRefresh({ variables: { userId: `${user.id}`, refresh: true } });
+    }
+  }, [user?.id, autoRefresh]);
+
   useEffect(() => {
     if (data && data.getUserMonitors) {
       monitorsRef.current = data.getUserMonitors.monitors;

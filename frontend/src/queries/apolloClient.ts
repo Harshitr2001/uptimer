@@ -1,19 +1,48 @@
 "use client"
 
 import { ApolloClient, ApolloLink, createHttpLink, InMemoryCache, NormalizedCacheObject, split } from "@apollo/client";
+import { setContext } from '@apollo/client/link/context';
 import { GraphQLWsLink } from '@apollo/client/link/subscriptions';
 import { getMainDefinition } from "@apollo/client/utilities";
 import { CachePersistor, LocalStorageWrapper } from "apollo3-cache-persist";
 import { Kind, OperationTypeNode } from "graphql";
 import { createClient } from 'graphql-ws';
 
-const httpUrl: string = `${process.env.NEXT_PUBLIC_HTTP_SERVER_URL || 'http://localhost:5000'}/graphql`;
+const serverUrl: string = process.env.NEXT_PUBLIC_HTTP_SERVER_URL || 'http://localhost:5000';
 const wsUrl: string = `${process.env.NEXT_PUBLIC_WS_SERVER_URL || 'ws://localhost:5000'}/graphql`;
 
-const httpLink: ApolloLink = createHttpLink({
-  uri: httpUrl,
-  credentials: 'include'
+const SERVER_START_TIMEOUT = 60_000;
+
+/**
+ * A sleeping server can take longer to start than the /graphql proxy is willing to wait.
+ * This wakes it directly, and requests wait for it. A failure here is ignored, because
+ * the request itself then reports the problem.
+ */
+const wakeServer = async (): Promise<void> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SERVER_START_TIMEOUT);
+  try {
+    await fetch(`${serverUrl}/health`, { mode: 'no-cors', cache: 'no-store', signal: controller.signal });
+  } catch {
+    // Ignored, see above.
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const serverReady: Promise<void> = typeof window !== 'undefined' ? wakeServer() : Promise.resolve();
+
+const waitForServerLink: ApolloLink = setContext(async () => {
+  await serverReady;
 });
+
+// Proxied to the server by the rewrite in next.config.mjs.
+const httpLink: ApolloLink = waitForServerLink.concat(
+  createHttpLink({
+    uri: '/graphql',
+    credentials: 'same-origin'
+  })
+);
 const wsLink: GraphQLWsLink = new GraphQLWsLink(
   createClient({
     url: wsUrl,
