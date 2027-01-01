@@ -1,7 +1,10 @@
 [build]
   command = "npm run build"
-  # Matches distDir in next.config.mjs
+  # Matches distDir in next.config.ts
   publish = "build"
+
+[build.environment]
+  NODE_VERSION = "22"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"

@@ -1,38 +1,33 @@
-import type { Metadata } from "next";
-import { Inter } from "next/font/google";
-import "./globals.css";
-import { apolloClient } from "@/queries/apolloClient";
-import ApolloProvider from "@/queries/apolloProvider";
-import { ToastContainer } from "react-toastify";
-import { MonitorProvider } from "@/context/MonitorContext";
-import CacheGate from "@/components/CacheGate";
-import dayjs from "dayjs";
-import relativeTime from 'dayjs/plugin/relativeTime';
+import type { Metadata, Viewport } from 'next';
+import { Inter } from 'next/font/google';
+import type { ReactNode } from 'react';
+import { Providers } from '@/components/Providers';
+import { THEME_SCRIPT } from '@/lib/theme-script';
+import './globals.css';
 
-const inter = Inter({ subsets: ["latin"] });
-
-dayjs.extend(relativeTime);
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 
 export const metadata: Metadata = {
-  title: "Uptimer"
+  title: { default: 'Uptimer', template: '%s · Uptimer' },
+  description: 'Checks websites, TCP ports, databases and SSL certificates, and tells you when one goes down.'
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f7f7f8' },
+    { media: '(prefers-color-scheme: dark)', color: '#0f1114' }
+  ]
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
-      <body className={inter.className}>
-        <ApolloProvider client={apolloClient}>
-          <CacheGate>
-            <MonitorProvider>
-              {children}
-            </MonitorProvider>
-          </CacheGate>
-          <ToastContainer />
-        </ApolloProvider>
+    // The theme script sets data-theme before React starts.
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
+      <body className="font-sans antialiased">
+        <Providers>{children}</Providers>
       </body>
     </html>
   );
