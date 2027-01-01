@@ -1,148 +1,107 @@
-import http from 'http';
-
-import 'express-async-errors';
-
-import { Express, json, NextFunction, Request, Response, urlencoded } from 'express';
-import { ApolloServer, BaseContext } from '@apollo/server';
-import cors from 'cors';
-import { makeExecutableSchema } from '@graphql-tools/schema';
-import { ApolloServerPluginDrainHttpServer } from '@apollo/server/plugin/drainHttpServer';
+import http from 'node:http';
+import { ApolloServer } from '@apollo/server';
+import { unwrapResolverError } from '@apollo/server/errors';
 import { ApolloServerPluginLandingPageDisabled } from '@apollo/server/plugin/disabled';
-import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
-import { expressMiddleware } from '@apollo/server/express4';
+import { ApolloServerPluginDrainHttpServer } from '@apollo/server/plugin/drainHttpServer';
+import { expressMiddleware } from '@as-integrations/express5';
+import { makeExecutableSchema } from '@graphql-tools/schema';
 import cookieSession from 'cookie-session';
-import { mergedGQLSchema } from './graphql/schema';
-import { GraphQLSchema } from 'graphql';
-import { resolvers } from './graphql/resolvers';
-import { AppContext } from './interfaces/monitor.interface';
-import dayjs from 'dayjs';
-import utc from 'dayjs/plugin/utc';
-import timezone from 'dayjs/plugin/timezone';
-import customFormat from 'dayjs/plugin/customParseFormat';
-import { enableAutoRefreshJob, startMonitors, startSSLMonitors } from './utils/helpers';
-import { WebSocketServer, Server as WSServer } from 'ws';
-import { useServer } from 'graphql-ws/lib/use/ws';
+import cors from 'cors';
+import express from 'express';
+import { GraphQLError } from 'graphql';
+import { useServer } from 'graphql-ws/use/ws';
+import helmet from 'helmet';
+import { WebSocketServer } from 'ws';
+import { readLiveToken } from './auth/tokens.js';
+import { config } from './config.js';
+import { errorMessage } from './errors.js';
+import { type Context, createLiveContext, createRequestContext } from './graphql/context.js';
+import { resolvers } from './graphql/resolvers.js';
+import { typeDefs } from './graphql/schema.js';
+import { logger } from './logger.js';
 
-import { CLIENT_URL, NODE_ENV, PORT, SECRET_KEY_ONE, SECRET_KEY_TWO } from './shared/config';
-import logger from './shared/logger';
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const isLocal = config.NODE_ENV !== 'production';
 
-dayjs.extend(utc);
-dayjs.extend(timezone);
-dayjs.extend(customFormat);
+/** Errors meant for the user are GraphQLErrors. Anything else is logged and hidden. */
+function formatError(formatted: { message: string }, error: unknown) {
+  const original = unwrapResolverError(error);
+  if (original instanceof GraphQLError) {
+    return formatted;
+  }
+  logger.error(original, 'Unexpected error');
+  return { ...formatted, message: 'Something went wrong. Please try again.' };
+}
 
-export default class MonitorServer {
-  private app: Express;
-  private httpServer: http.Server;
-  private server: ApolloServer;
-  private wsServer: WSServer;
-
-  constructor(app: Express) {
-    this.app = app;
-    this.httpServer = new http.Server(app);
-    this.wsServer = new WebSocketServer({ server: this.httpServer, path: '/graphql', perMessageDeflate: false });
-    const schema: GraphQLSchema = makeExecutableSchema({ typeDefs: mergedGQLSchema, resolvers });
-    const serverCleanup = useServer(
-      {
-        schema
-      },
-      this.wsServer
-    );
-    this.server = new ApolloServer<AppContext | BaseContext>({
+function startLiveUpdates(server: http.Server, schema: ReturnType<typeof makeExecutableSchema>) {
+  const webSocketServer = new WebSocketServer({ server, path: '/graphql', maxPayload: 64 * 1024 });
+  return useServer(
+    {
       schema,
-      introspection: NODE_ENV !== 'production',
-      plugins: [
-        ApolloServerPluginDrainHttpServer({ httpServer: this.httpServer }),
-        {
-          async serverWillStart() {
-            return {
-              async drainServer() {
-                await serverCleanup.dispose();
-              }
-            };
-          }
-        },
-        NODE_ENV === 'production'
-          ? ApolloServerPluginLandingPageDisabled()
-          : ApolloServerPluginLandingPageLocalDefault({ embed: true })
-      ]
-    });
-  }
+      // The token only works for a minute, so it is read once, when the connection opens.
+      onConnect: (context) => {
+        const userId = readLiveToken(context.connectionParams?.token);
+        (context.extra as { userId?: number | null }).userId = userId;
+        return userId !== null;
+      },
+      context: (context) => createLiveContext((context.extra as { userId?: number | null }).userId ?? null)
+    },
+    webSocketServer
+  );
+}
 
-  async start(): Promise<void> {
-    await this.server.start();
-    this.standardMiddleware(this.app);
-    this.webSocketConnection();
-    this.startServer();
-  }
+export async function createServer() {
+  const app = express();
+  const server = http.createServer(app);
+  const schema = makeExecutableSchema({ typeDefs, resolvers });
+  const liveUpdates = startLiveUpdates(server, schema);
 
-  private standardMiddleware(app: Express): void {
-    app.set('trust proxy', 1);
-    app.use((_req: Request, res: Response, next: NextFunction) => {
-      res.header('Cache-Control', 'no-cache, no-store, must-revalidate');
-      next();
-    });
-    app.use(
-      cookieSession({
-        name: 'session',
-        keys: [SECRET_KEY_ONE, SECRET_KEY_TWO],
-        maxAge: 24 * 7 * 3600000,
-        secure: NODE_ENV !== 'development',
-        ...(NODE_ENV !== 'development' && {
-          sameSite: 'none'
-        })
-      })
-    );
-    app.use(cors({
-      origin: CLIENT_URL,
-      credentials: true,
-      methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
-    }));
-    this.graphqlRoute(app);
-    this.healthRoute(app);
-  }
+  const apollo = new ApolloServer<Context>({
+    schema,
+    introspection: isLocal,
+    formatError,
+    includeStacktraceInErrorResponses: false,
+    stopOnTerminationSignals: false,
+    plugins: [
+      ApolloServerPluginLandingPageDisabled(),
+      ApolloServerPluginDrainHttpServer({ httpServer: server }),
+      { serverWillStart: async () => ({ drainServer: async () => void (await liveUpdates.dispose()) }) }
+    ]
+  });
+  await apollo.start();
 
-  private graphqlRoute(app: Express): void {
-    app.use(
-      '/graphql',
-      cors({
-        origin: CLIENT_URL,
-        credentials: true
-      }),
-      json({ limit: '200mb' }),
-      urlencoded({ extended: true, limit: '200mb' }),
-      expressMiddleware(this.server, {
-        context: async ({ req, res }: { req: Request; res: Response }) => {
-          return { req, res };
-        }
-      })
-    );
-  }
+  app.set('trust proxy', 1);
+  // The website is on another domain and calls /health to wake the server.
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.use(cors({ origin: config.CLIENT_URL, credentials: true }));
+  app.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  app.get('/health', (_req, res) => {
+    res.send('Uptimer monitor service is healthy and OK.');
+  });
+  app.use(
+    '/graphql',
+    cookieSession({
+      name: 'session',
+      keys: [config.SECRET_KEY_ONE, config.SECRET_KEY_TWO],
+      maxAge: WEEK_MS,
+      secure: !isLocal,
+      sameSite: isLocal ? 'lax' : 'none'
+    }),
+    express.json({ limit: '1mb' }),
+    expressMiddleware(apollo, { context: async ({ req }) => createRequestContext(req) })
+  );
 
-  private healthRoute(app: Express): void {
-    app.get('/health', (_req: Request, res: Response) => {
-      res.status(200).send('Uptimer monitor service is healthy and OK.');
-    });
-  }
-
-  private webSocketConnection() {
-    this.wsServer.on('connection', (_ws: WebSocket, req: http.IncomingMessage) => {
-      if (req.headers && req.headers.cookie) {
-        enableAutoRefreshJob(req.headers.cookie);
-      }
-    });
-  }
-
-  private async startServer(): Promise<void> {
-    try {
-      const SERVER_PORT: number = parseInt(PORT!, 10) || 5000;
-      logger.info(`Server has started with process id ${process.pid}`);
-      this.httpServer.listen(SERVER_PORT, () => {
-        logger.info(`Server running on port ${SERVER_PORT}`);
-        startMonitors();
-        startSSLMonitors();
-      });
-    } catch (error) {
-      logger.error('error', 'startServer() error method:', error);
+  const handleError: express.ErrorRequestHandler = (error, _req, res, _next) => {
+    const status = (error as { status?: number }).status ?? 500;
+    if (status >= 500) {
+      logger.error(`Request failed: ${errorMessage(error)}`);
     }
-  }
+    res.status(status).json({ errors: [{ message: status < 500 ? 'The request is not valid.' : 'Something went wrong.' }] });
+  };
+  app.use(handleError);
+
+  return { server, stop: () => apollo.stop() };
 }

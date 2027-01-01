@@ -1,5 +1,10 @@
-import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
+import { LoginForm } from '@/features/auth/AuthForms';
+import { safeNextPath } from '@/features/auth/schemas';
 
-export default function Login() {
-  redirect('/');
+export const metadata: Metadata = { title: 'Log in' };
+
+export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
+  const { next } = await searchParams;
+  return <LoginForm next={safeNextPath(typeof next === 'string' ? next : null)} />;
 }
