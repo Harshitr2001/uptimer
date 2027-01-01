@@ -6,23 +6,27 @@ A full-stack, self-hosted alternative to services like UptimeRobot or Better Upt
 
 - **Multi-protocol monitoring** — add a monitor for an **HTTP(S)** endpoint, a raw **TCP** port, a **MongoDB** connection, or a **Redis** connection. Each monitor runs on its own configurable interval via a cron-based scheduler and records uptime/downtime, response time, and status codes as heartbeats.
 - **SSL certificate monitoring** — point it at a domain and it checks certificate validity and days-until-expiry on a schedule, so you find out before a cert lapses rather than after.
-- **Dashboards** — the frontend graphs response times and uptime history per monitor (via Chart.js), with a health bar showing recent up/down state at a glance.
-- **Public status page** — a shareable `/status` page listing monitors and their current health, for surfacing uptime to end users without exposing the admin dashboard.
+- **Dashboard** — every monitor with its recent checks, uptime and response time. A monitor page shows a response chart, incidents and each check for 24 hours, 7 days or 30 days.
+- **Public status page** — a shareable page at `/s/<your-slug>` with the current state and the last 30 days of each monitor. You switch it on and choose its address under "Status page".
 - **Email notifications** — notification groups define who gets emailed (and with what templates) when a monitor's status changes or an SSL cert is close to expiring.
 - **Auth** — cookie/JWT-based session auth gates the dashboard (login / create-account), while the status page stays public.
-- **Live updates** — a GraphQL subscription (over WebSockets) pushes heartbeat updates to the dashboard in real time instead of requiring polling.
+- **Live updates** — with auto refresh on, a GraphQL subscription (over WebSockets) updates the dashboard as checks finish.
 
 ## Screenshots
 
-| Uptime tests | Test details | HTTP monitor config | Contact groups |
-| --- | --- | --- | --- |
-| ![Uptime tests list](screenshots/uptime-tests.png) | ![Test details with response chart](screenshots/test-details.png) | ![Edit HTTP monitor form](screenshots/http-monitor.png) | ![Contact group with Slack channel](screenshots/contact-group.png) |
+| Monitors | Monitor page |
+| --- | --- |
+| ![List of monitors with recent checks](screenshots/uptime-tests.png) | ![Response chart and incidents of one monitor](screenshots/test-details.png) |
+
+| Monitor form | Contact groups | Public status page |
+| --- | --- | --- |
+| ![Form to edit an HTTP monitor](screenshots/http-monitor.png) | ![Contact groups](screenshots/contact-group.png) | ![Public status page with 30 days of history](screenshots/status-page.png) |
 
 ## Tech Stack
 
 **Backend** — Node.js, Express, Apollo Server (GraphQL + subscriptions), Sequelize/Postgres, MongoDB, Redis, TypeScript
 
-**Frontend** — Next.js, React, Apollo Client, Tailwind CSS, Chart.js, TypeScript
+**Frontend** — Next.js 16, React 19, Apollo Client 4, Tailwind CSS 4, Zod, TypeScript, Vitest
 
 ## Project Structure
 
@@ -64,6 +68,8 @@ cd frontend
 npm install
 npm run dev   # runs on http://localhost:3001
 ```
+
+Checks: `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. The tests use a mock API, so they need no backend.
 
 Environment variables (`frontend/.env.local`), needed when the API is not on `localhost:5000`:
 
