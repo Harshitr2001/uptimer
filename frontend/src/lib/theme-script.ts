@@ -1,0 +1,3 @@
+/** Runs before the first paint, so a dark page never flashes white. */
+export const THEME_SCRIPT = `(function(){var t;try{t=localStorage.getItem('theme')}catch(e){}
+document.documentElement.dataset.theme=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'})()`;

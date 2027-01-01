@@ -1,5 +1,114 @@
-@import "react-toastify/dist/ReactToastify.css";
+@import 'tailwindcss';
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Every colour is a role. Dark mode only swaps the values, so components need no dark: classes. */
+:root {
+  color-scheme: light;
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --raised: #f1f2f4;
+  --line: #e2e4e8;
+  --line-strong: #8b919c;
+  --ink: #16181d;
+  --muted: #5a606b;
+  --accent: #2359d1;
+  --accent-ink: #ffffff;
+  --accent-soft: #e9effc;
+  --up: #1a7f47;
+  --up-soft: #e5f4eb;
+  --down: #c4302b;
+  --down-soft: #fceae9;
+  --warn: #8f5b00;
+  --warn-soft: #fbf1dc;
+  --bar-up: #2f9e5f;
+  --bar-down: #d6403a;
+  --bar-warn: #c98a14;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0f1114;
+  --surface: #16191e;
+  --raised: #20242b;
+  --line: #2a2f37;
+  --line-strong: #6f7785;
+  --ink: #eceef1;
+  --muted: #a0a7b3;
+  --accent: #7aa5ff;
+  --accent-ink: #0d1526;
+  --accent-soft: #1b2740;
+  --up: #5fcf91;
+  --up-soft: #14291e;
+  --down: #ff8f89;
+  --down-soft: #351b1b;
+  --warn: #e9b44c;
+  --warn-soft: #30260f;
+  --bar-up: #3fae70;
+  --bar-down: #ef5f58;
+  --bar-warn: #d9a02c;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-up: var(--up);
+  --color-up-soft: var(--up-soft);
+  --color-down: var(--down);
+  --color-down-soft: var(--down-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bar-up: var(--bar-up);
+  --color-bar-down: var(--bar-down);
+  --color-bar-warn: var(--bar-warn);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  button:not(:disabled),
+  [role='menuitem'],
+  summary,
+  select {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  dialog {
+    margin: auto;
+    color: inherit;
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

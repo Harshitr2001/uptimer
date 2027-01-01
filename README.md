@@ -11,13 +11,17 @@ Uptimer checks your websites, ports, databases and certificates on a schedule, k
 - **History** with uptime, response times, incidents and every check for the last 24 hours, 7 days or 30 days.
 - **Alerts** by email and Slack: one after the chosen number of failures in a row, and one when it works again.
 - **Public status page** at `/s/your-name` with the monitors you choose. It is off until you turn it on.
-- **Live dashboard** that updates after each check, over a WebSocket.
+- **Live dashboard** that updates after each check, over a WebSocket. Light and dark themes, on phones too.
 
 ## Screenshots
 
-| Uptime tests | Test details | HTTP monitor config | Contact groups |
-| --- | --- | --- | --- |
-| ![Uptime tests list](screenshots/uptime-tests.png) | ![Test details with response chart](screenshots/test-details.png) | ![Edit HTTP monitor form](screenshots/http-monitor.png) | ![Contact group with Slack channel](screenshots/contact-group.png) |
+| Monitors | Monitor page |
+| --- | --- |
+| ![List of monitors with recent checks](screenshots/uptime-tests.png) | ![Response chart and incidents of one monitor](screenshots/test-details.png) |
+
+| Monitor form | Contact groups | Public status page |
+| --- | --- | --- |
+| ![Form to edit an HTTP monitor](screenshots/http-monitor.png) | ![Contact groups](screenshots/contact-group.png) | ![Public status page with 30 days of history](screenshots/status-page.png) |
 
 ## Tech stack
 
@@ -35,7 +39,11 @@ backend/src/
 ├── services/       # Monitors, history, contact groups, status pages, accounts
 ├── graphql/        # Schema, resolvers, login context
 └── db/             # Tables
-frontend/           # Next.js site
+frontend/src/
+├── app/            # Pages
+├── features/       # One folder per area. One form and one config per monitor type
+├── components/     # Layout and shared controls
+└── graphql/        # Typed queries
 ```
 
 - Each monitor has its own job. It continues from its last check after a restart, never overlaps itself, and at most 25 checks run at once.
@@ -83,9 +91,12 @@ npm test                # set TEST_DATABASE_URL if yours needs a user or passwor
 
 ```bash
 cd frontend
+cp .env.example .env.local
 npm install
 npm run dev   # runs on http://localhost:3001
 ```
+
+Checks: `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. The tests use a mock API, so they need no backend.
 
 Environment variables (`frontend/.env.local`), needed when the API is not on `localhost:5000`:
 
