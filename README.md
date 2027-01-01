@@ -52,7 +52,7 @@ Environment variables (`backend/.env`):
 | `SECRET_KEY_ONE` / `SECRET_KEY_TWO` | Cookie session secrets |
 | `JWT_TOKEN` | JWT signing secret |
 | `SENDER_EMAIL` / `SENDER_EMAIL_PASSWORD` | Credentials for outgoing status/alert emails |
-| `CLIENT_URL` | URL of the frontend, for CORS |
+| `CLIENT_URL` | URL of the frontend, for CORS and email links |
 | `PORT` | Port the API listens on |
 
 You'll also need Postgres, MongoDB, and Redis instances running and reachable.
@@ -64,6 +64,13 @@ cd frontend
 npm install
 npm run dev   # runs on http://localhost:3001
 ```
+
+Environment variables (`frontend/.env.local`), needed when the API is not on `localhost:5000`:
+
+| Variable | Description |
+| --- | --- |
+| `NEXT_PUBLIC_HTTP_SERVER_URL` | URL of the API. The site forwards `/graphql` to it, so the login cookie also works in Safari |
+| `NEXT_PUBLIC_WS_SERVER_URL` | URL of the API for live updates |
 
 ## Reference
 
